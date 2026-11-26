@@ -211,17 +211,23 @@
         });
       }
       var flCountedTotal = flItems.reduce(function (s, f) { return s + f.counted; }, 0);
-      var tracked = myTracked + flCountedTotal;
+
+      // Display: only the selected employee's own hours (+ project bookings)
+      var tracked = myTracked;
       if (role === 'am') tracked += bookingH;
 
-      // Phase-aware budget + adjustment (needs tracked, so computed after)
+      // Budget: own + FL (what actually counts against the client budget)
+      var trackedTotal = myTracked + flCountedTotal;
+      if (role === 'am') trackedTotal += bookingH;
+
+      // Phase-aware budget + adjustment
       var rawBdg      = outOfPeriod ? null : (role === 'am' ? bdg.am : bdg.adv);
       var adjHours    = adj ? (role === 'am' ? (adj.am_hours || 0) : (adj.adv_hours || 0)) : 0;
       var monthBudget = c.is_hourly
-        ? tracked + adjHours
+        ? trackedTotal + adjHours
         : rawBdg != null ? rawBdg + adjHours : (adjHours !== 0 ? adjHours : null);
 
-      var remaining = monthBudget != null ? monthBudget - tracked : null;
+      var remaining = monthBudget != null ? monthBudget - trackedTotal : null;
 
       return {
         client:      c,
@@ -229,6 +235,7 @@
         outOfPeriod: outOfPeriod,
         phase:       phase,
         tracked:     tracked,
+        trackedTotal: trackedTotal,
         monthBudget: monthBudget,
         remaining:   remaining,
         bookingH:    bookingH,
@@ -243,13 +250,15 @@
     });
 
     // Summary totals (active clients only)
-    var totTracked = 0, totBudget = 0, hasBudget = false;
+    // totTracked = own hours only (for display); totTrackedTotal = incl. FL (for remaining)
+    var totTracked = 0, totTrackedTotal = 0, totBudget = 0, hasBudget = false;
     rows.forEach(function (r) {
       if (r.outOfPeriod) return;
-      totTracked += r.tracked;
+      totTracked      += r.tracked;
+      totTrackedTotal += r.trackedTotal;
       if (r.monthBudget != null) { totBudget += r.monthBudget; hasBudget = true; }
     });
-    var totRemaining = hasBudget ? totBudget - totTracked : null;
+    var totRemaining = hasBudget ? totBudget - totTrackedTotal : null;
 
     renderSummary(totTracked, totBudget, totRemaining, hasBudget, year, month);
     summaryEl.classList.remove('hidden');
@@ -301,10 +310,10 @@
                  overage < -0.05 ? 'color:var(--success);font-weight:600' : 'color:var(--text-muted)';
     }
 
-    // Progress bar
+    // Progress bar (based on total incl. FL so it reflects real budget consumption)
     var progressHtml = '';
     if (r.monthBudget && r.monthBudget > 0 && !r.outOfPeriod) {
-      var pct     = Math.min(100, Math.round((r.tracked / r.monthBudget) * 100));
+      var pct     = Math.min(100, Math.round((r.trackedTotal / r.monthBudget) * 100));
       var fillCls = pct >= 100 ? 'high' : pct >= 80 ? 'medium' : 'low';
       progressHtml =
         '<div class="util-bar-track" style="width:100%">' +
